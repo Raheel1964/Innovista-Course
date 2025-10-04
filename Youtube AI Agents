@@ -1,0 +1,114 @@
+import streamlit as st
+from crewai import Agent, Task, Crew
+from langchain_openai import ChatOpenAI
+import os
+
+# Setup LLM (replace with your OpenAI key)
+os.environ["OPENAI_API_KEY"] = "sk-your_key_here"  # Update with your key
+llm = ChatOpenAI(model="gpt-4o-mini")
+
+# Define Agents
+researcher = Agent(
+    role="Researcher",
+    goal="Gather 5 productivity tips or inspirational insights for a video.",
+    backstory="Expert in productivity trends and motivational research.",
+    verbose=True,
+    llm=llm
+)
+
+writer = Agent(
+    role="Script Writer",
+    goal="Write a 10-min script or 1-min reel script with a hook, story, and CTA.",
+    backstory="Craft engaging narratives for Urdu/English audiences.",
+    verbose=True,
+    llm=llm
+)
+
+thumbnail_constructor = Agent(
+    role="Thumbnail Constructor",
+    goal="Generate a thumbnail description and mock image prompt for the video.",
+    backstory="Specialist in eye-catching YouTube thumbnail design.",
+    verbose=True,
+    llm=llm
+)
+
+vidiq_agent = Agent(
+    role="VidIQ Suggestion Agent",
+    goal="Provide 5 SEO keywords and 3 optimization tips for the video topic.",
+    backstory="YouTube SEO expert with VidIQ-style insights.",
+    verbose=True,
+    llm=llm
+)
+
+inspirational_editor = Agent(
+    role="Inspirational Video Editor",
+    goal="Suggest text overlays, transitions, and music for a motivational reel.",
+    backstory="Creative editor for short, uplifting video content.",
+    verbose=True,
+    llm=llm
+)
+
+# Streamlit Dashboard
+st.title("CrewAI Dashboard for YouTube Automation")
+
+topic = st.text_input("Enter Topic (e.g., 'Productivity Hacks for Freelancers' or 'Heart Whispers')")
+video_type = st.selectbox("Video Type", ["Long Video (10 mins)", "Short Reel (1 min)"])
+
+if st.button("Run All Agents"):
+    if topic:
+        # Task 1: Research
+        research_task = Task(
+            description=f"Research {topic} for a {video_type.lower()}: 5 key tips or insights.",
+            agent=researcher,
+            expected_output="5 bullet points with sources."
+        )
+        # Task 2: Write Script
+        script_task = Task(
+            description=f"Write a {video_type.lower()} script on {topic}. Include hook, story, and CTA.",
+            agent=writer,
+            expected_output=f"{10 if video_type == 'Long Video (10 mins)' else 1}-min script."
+        )
+        # Task 3: Thumbnail Constructor
+        thumbnail_task = Task(
+            description=f"Create a thumbnail description and mock prompt for {topic} {video_type.lower()}.",
+            agent=thumbnail_constructor,
+            expected_output="Description and image prompt."
+        )
+        # Task 4: VidIQ Agent
+        vidiq_task = Task(
+            description=f"Generate SEO keywords and tips for {topic} {video_type.lower()}.",
+            agent=vidiq_agent,
+            expected_output="5 keywords and 3 tips."
+        )
+        # Task 5: Inspirational Editor (for reels)
+        editor_task = Task(
+            description=f"Suggest overlays, transitions, and music for a {video_type.lower()} on {topic}.",
+            agent=inspirational_editor,
+            expected_output="List of suggestions."
+        ) if video_type == "Short Reel (1 min)" else None
+        # Create Crew
+        crew = Crew(
+            agents=[researcher, writer, thumbnail_constructor, vidiq_agent] + ([inspirational_editor] if editor_task else []),
+            tasks=[research_task, script_task, thumbnail_task, vidiq_task] + ([editor_task] if editor_task else []),
+            verbose=True
+        )
+        # Run
+        result = crew.kickoff(inputs={"topic": topic, "video_type": video_type})
+        
+        st.subheader("Research Output:")
+        st.write(result.get("research_task", "No output available"))
+        st.subheader("Script Output:")
+        st.write(result.get("script_task", "No output available"))
+        st.subheader("Thumbnail Constructor Output:")
+        st.write(result.get("thumbnail_task", "No output available"))
+        st.subheader("VidIQ Agent Output:")
+        st.write(result.get("vidiq_task", "No output available"))
+        if editor_task:
+            st.subheader("Inspirational Editor Output:")
+            st.write(result.get("editor_task", "No output available"))
+    else:
+        st.warning("Enter a topic to run agents.")
+
+# To run in Colab:
+# !streamlit run dashboard.py &>/content/logs.txt &
+# !npx localtunnel --port 8501
